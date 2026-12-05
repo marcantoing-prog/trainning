@@ -1,0 +1,174 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Palette sobre : neutres + une seule couleur d'accent */
+:root {
+  --app-bg: #f2f2f5;
+  --app-card: #ffffff;
+  --app-card2: #f7f7f9;
+  --app-fill: #ececf0;
+  --app-line: rgba(60, 60, 67, 0.13);
+  --app-text: #111114;
+  --app-muted: #6c6c74;
+  --app-accent: #d9480f;
+  --app-accent-soft: rgba(217, 72, 15, 0.1);
+  --app-accent-fg: #ffffff;
+  --app-success: #1f9d55;
+  --app-success-soft: rgba(31, 157, 85, 0.12);
+  --app-danger: #d92d20;
+  --app-chart-grid: rgba(60, 60, 67, 0.1);
+  color-scheme: light;
+}
+
+.dark {
+  --app-bg: #0b0b0c;
+  --app-card: #18181b;
+  --app-card2: #202024;
+  --app-fill: #27272b;
+  --app-line: rgba(255, 255, 255, 0.08);
+  --app-text: #f4f4f5;
+  --app-muted: #9b9ba3;
+  --app-accent: #f26326;
+  --app-accent-soft: rgba(242, 99, 38, 0.15);
+  --app-accent-fg: #160700;
+  --app-success: #34c46a;
+  --app-success-soft: rgba(52, 196, 106, 0.15);
+  --app-danger: #ff5f52;
+  --app-chart-grid: rgba(255, 255, 255, 0.07);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--app-bg);
+  --color-card: var(--app-card);
+  --color-card2: var(--app-card2);
+  --color-fill: var(--app-fill);
+  --color-line: var(--app-line);
+  --color-ink: var(--app-text);
+  --color-muted: var(--app-muted);
+  --color-accent: var(--app-accent);
+  --color-accent-soft: var(--app-accent-soft);
+  --color-accent-fg: var(--app-accent-fg);
+  --color-success: var(--app-success);
+  --color-success-soft: var(--app-success-soft);
+  --color-danger: var(--app-danger);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Styles de base dans la couche « base » : les utilitaires Tailwind gardent la priorité */
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  background: var(--app-bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  touch-action: manipulation;
+}
+
+/* Évite le zoom automatique d'iOS sur les champs (taille ≥ 16 px) */
+input,
+select,
+textarea {
+  font-size: 16px;
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Hauteur de la barre d'onglets (hors zone sécurisée) */
+:root {
+  --tabbar-h: 56px;
+}
+
+.scroll-area {
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px);
+}
+
+.press {
+  transition: transform 120ms ease, opacity 120ms ease, background-color 150ms ease;
+}
+.press:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.anim-sheet {
+  animation: sheet-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.anim-fade {
+  animation: fade-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-sheet,
+  .anim-fade {
+    animation: none;
+  }
+  .press {
+    transition: none;
+  }
+}
+
+/* Recharts : pas de contour de focus sur les graphiques tactiles */
+.recharts-wrapper,
+.recharts-surface {
+  outline: none;
+}

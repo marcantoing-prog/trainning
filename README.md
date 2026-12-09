@@ -7,6 +7,24 @@ Le principe : arriver au gym, ouvrir l’app, choisir sa séance et commencer. L
 réalisation de chaque exercice sont préremplies. Si vous refaites exactement la même séance, vous n’avez
 qu’à cocher les séries.
 
+**Philosophie.** L’app favorise la régularité et le plaisir de s’entraîner, pas la performance à tout prix.
+On adapte librement chaque séance (énergie, temps, matériel disponible) ; une séance écourtée est une séance
+réussie. L’app suit et encourage, elle ne culpabilise jamais : pas de pourcentage de complétion, pas de
+séries « manquantes », pas d’avertissement en fin de séance.
+
+### Nouveautés de la version 1.1
+
+- **Noms d’exercices en anglais** (Bench Press, Deadlift, Bulgarian Split Squat…), interface toujours en
+  français. La recherche accepte aussi les anciens noms français (« développé couché » trouve « Bench Press »).
+  Les données existantes sont migrées automatiquement : mêmes identifiants, historique et progression intacts.
+- **Suppression d’une série** pendant la séance : icône ⊖ à gauche de chaque série, sans confirmation ;
+  la numérotation se met à jour et un bouton « Annuler » reste disponible quelques secondes.
+- **Fin de séance immédiate** : « Terminer » enregistre tout de suite les séries réalisées, sans
+  avertissement ni question, et ne modifie jamais le programme.
+- **Écran de félicitations** après chaque séance (durée, exercices, séries) avec « Retour à l’accueil ».
+- Le report d’une séance dans sa séance-modèle reste possible, uniquement sur demande :
+  Historique → séance → ⋯ → *Reporter dans la séance-modèle*.
+
 ---
 
 ## Sommaire
@@ -167,6 +185,7 @@ et tous les calculs sont dans `logic/` sous forme de fonctions pures, faciles à
 | `#/` | Accueil : programme actif, séance en cours, compteurs semaine/mois, dernière séance |
 | `#/programmes`, `#/programmes/:id`, `…/seances/:tid` | Programmes, séances-modèles, éditeur d'exercices |
 | `#/entrainement` | Choix de la séance du jour, ou séance en cours |
+| `#/bravo/:id` | Écran de félicitations après une séance |
 | `#/historique`, `#/historique/:id`, `…/modifier` | Liste/calendrier, détail, modification ou saisie passée |
 | `#/progression`, `#/progression/exercice/:id` | Progression par exercice : graphiques, records, comparaison |
 | `#/statistiques` | Statistiques générales (facultatives) |
@@ -203,7 +222,8 @@ pendant une séance, les variantes sont proposées en premier.
 Ces règles sont appliquées partout de la même façon (`src/logic/stats.ts`) :
 
 - Seules les **séries validées** (✓) des **séances terminées** comptent.
-  En fin de séance, les séries non validées sont retirées.
+  « Terminer » clôt la séance immédiatement ; les séries non validées ne sont simplement pas enregistrées
+  (ce ne sont pas des échecs) et le programme n’est jamais modifié.
 - Les **échauffements** sont marqués « É », exclus des statistiques par défaut
   (interrupteur sur la page de progression d'un exercice).
 - **Volume** = charge × répétitions, **uniquement** pour les poids libres et les machines.
@@ -226,9 +246,9 @@ La progression est **consultative** : aucune recommandation, aucun score, aucune
 Dans `src/data/db.ts` :
 
 1. **Ne jamais modifier** une déclaration `this.version(n)` existante.
-2. Ajouter une nouvelle version avec une migration :
+2. Ajouter une nouvelle version avec une migration (la version 2, noms anglais, sert d’exemple réel) :
    ```ts
-   this.version(2)
+   this.version(3)
      .stores({ workouts: 'id, status, date, programId, templateId, *exerciseIds, nouvelIndex' })
      .upgrade(async (tx) => {
        await tx.table('workouts').toCollection().modify((w) => {
@@ -236,7 +256,7 @@ Dans `src/data/db.ts` :
        });
      });
    ```
-3. Passer `DATA_SCHEMA_VERSION` à `2`.
+3. Passer `DATA_SCHEMA_VERSION` à `3`.
 4. Dans `src/services/backup.ts`, compléter `migrateBackup()` pour convertir les anciennes sauvegardes JSON.
 5. Ajouter un test dans `src/data/data.test.ts`.
 
@@ -266,11 +286,13 @@ par une version **plus récente** est refusée à l'importation, avec un message
 
 Pour demander une modification, indiquez l'écran concerné et le comportement voulu. Repères utiles :
 
-- Interface d'une séance : `src/features/workout/` (`WorkoutEditor.tsx`, `ExerciseCard.tsx`, `FinishSheet.tsx`)
+- Interface d'une séance : `src/features/workout/` (`WorkoutEditor.tsx`, `ExerciseCard.tsx`)
 - Préremplissage et fin de séance : `src/logic/workout.ts`
 - Calculs et records : `src/logic/stats.ts`
 - Couleurs et thème : variables en haut de `src/index.css` (une seule couleur d'accent)
-- Bibliothèque initiale : `src/data/seed.ts` (ajouter des exercices avec un **nouvel** id `bi-…`)
+- Bibliothèque initiale : `src/data/seed.ts` (ajouter des exercices avec un **nouvel** id `bi-…`,
+  nom anglais puis nom français pour la recherche)
+- Écran de félicitations : `src/features/workout/FinishSheet.tsx` (messages modifiables)
 
 Avant de publier : `npm test && npm run build`.
 

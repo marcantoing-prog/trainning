@@ -10,7 +10,8 @@ import { useSettings } from '../../hooks/useData';
 import { countedSets, exerciseSessions, isRecordSet, priorBest, workoutSetCount, workoutVolume } from '../../logic/stats';
 import { fmtLongDate, fmtTime } from '../../logic/dates';
 import { fmtNum } from '../../logic/units';
-import { createProgram, deleteWorkout, saveWorkoutAsTemplate, workoutsWithExercise } from '../../data/repo';
+import { applyWorkoutToTemplate, createProgram, deleteWorkout, saveWorkoutAsTemplate, workoutsWithExercise } from '../../data/repo';
+import { describeTemplateChanges, templateExercisesFromWorkout } from '../../logic/workout';
 import { useStartWorkout } from '../workout/useStartWorkout';
 import { weightFieldLabel } from '../../models/labels';
 import { WorkoutEditor } from '../workout/WorkoutEditor';
@@ -123,6 +124,33 @@ export function WorkoutDetailPage() {
           { label: 'Modifier', icon: 'edit', onClick: () => nav(`/historique/${w.id}/modifier`) },
           { label: 'Refaire cette séance', icon: 'repeat', onClick: () => start.fromWorkout(w.id) },
           { label: 'Enregistrer comme séance-modèle', icon: 'copy', onClick: () => setSaveTpl(true) },
+          {
+            // Uniquement sur demande explicite : terminer une séance ne modifie jamais le programme.
+            label: 'Reporter dans la séance-modèle',
+            icon: 'programs',
+            hidden: !w.templateId,
+            onClick: async () => {
+              const t = w.templateId ? await db.templates.get(w.templateId) : undefined;
+              if (!t) return toast('Séance-modèle introuvable');
+              const names = new Map(w.exercises.map((e) => [e.exerciseId, e.name]));
+              const changes = describeTemplateChanges(t.exercises, templateExercisesFromWorkout(w, t.exercises), names);
+              if (!changes.length) return toast('Déjà identique à la séance-modèle');
+              const ok = await confirm({
+                title: `Mettre à jour « ${t.name} » ?`,
+                message: (
+                  <ul className="mt-1 space-y-0.5 text-left">
+                    {changes.slice(0, 8).map((c) => (
+                      <li key={c}>• {c}</li>
+                    ))}
+                  </ul>
+                ),
+                confirmLabel: 'Mettre à jour',
+              });
+              if (!ok) return;
+              await applyWorkoutToTemplate(w, t.id);
+              toast('Séance-modèle mise à jour');
+            },
+          },
           {
             label: 'Supprimer',
             icon: 'trash',

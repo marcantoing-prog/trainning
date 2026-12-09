@@ -30,7 +30,7 @@ export function ExerciseDetailPage() {
   const siblings = (variants ?? []).filter((v) => v.id !== ex.id);
 
   const addVariant = async () => {
-    const name = await prompt({ title: 'Nouvelle variante', message: 'Ex. « Développé couché — machine Hammer ». L’historique de chaque variante est suivi séparément.', initial: `${ex.name} — `, confirmLabel: 'Créer' });
+    const name = await prompt({ title: 'Nouvelle variante', message: 'Ex. « Bench Press — machine Hammer ». L’historique de chaque variante est suivi séparément.', initial: `${ex.name} — `, confirmLabel: 'Créer' });
     if (!name) return;
     const vid = await createVariant(ex.id, name);
     nav(`/exercices/${vid}`);

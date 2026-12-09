@@ -10,6 +10,7 @@ import { ProgramsPage } from './features/programs/ProgramsPage';
 import { ProgramDetailPage } from './features/programs/ProgramDetailPage';
 import { TemplateEditorPage } from './features/programs/TemplateEditorPage';
 import { WorkoutPage } from './features/workout/WorkoutPage';
+import { FinishScreen } from './features/workout/FinishSheet';
 import { HistoryPage } from './features/history/HistoryPage';
 import { WorkoutDetailPage, WorkoutEditPage } from './features/history/WorkoutDetailPage';
 import { ProgressionPage } from './features/progression/ProgressionPage';
@@ -112,6 +113,7 @@ function Shell() {
           <Route path="/programmes/:id" element={<ProgramDetailPage />} />
           <Route path="/programmes/:id/seances/:tid" element={<TemplateEditorPage />} />
           <Route path="/entrainement" element={<WorkoutPage />} />
+          <Route path="/bravo/:id" element={<FinishScreen />} />
           <Route path="/historique" element={<HistoryPage />} />
           <Route path="/historique/:id" element={<WorkoutDetailPage />} />
           <Route path="/historique/:id/modifier" element={<WorkoutEditPage />} />

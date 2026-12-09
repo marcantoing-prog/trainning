@@ -1,166 +1,84 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Sheet } from '../../components/Sheet';
-import { Button, TextInput, Toggle, cx } from '../../components/ui';
 import { db } from '../../data/db';
+import { Button } from '../../components/ui';
 import type { Workout } from '../../models/types';
-import { describeTemplateChanges, templateExercisesFromWorkout } from '../../logic/workout';
-import { applyWorkoutToTemplate, createProgram, finishWorkout, saveWorkoutAsTemplate } from '../../data/repo';
-import { fmtNum } from '../../logic/units';
-import { workoutVolume } from '../../logic/stats';
-import type { WeightUnit } from '../../models/types';
 
 /**
- * Fin de séance : résumé, puis (facultatif) report des changements dans le
- * programme, ou enregistrement d'un entraînement libre comme séance-modèle.
- * Rien n'est modifié dans le programme sans action explicite.
+ * Écran de fin de séance (route #/bravo/:id).
+ *
+ * Philosophie : une séance terminée est toujours une réussite, quelle que soit
+ * sa durée ou son contenu. Aucun pourcentage, aucune série « manquante »,
+ * aucune comparaison avec les séances précédentes.
  */
-export function FinishSheet({
-  open,
-  onClose,
-  workout,
-  unit,
-  onFinished,
-  onDiscard,
-  flush,
-}: {
-  open: boolean;
-  onClose: () => void;
-  workout: Workout;
-  unit: WeightUnit;
-  onFinished: (id: string) => void;
-  onDiscard: () => void;
-  /** Attend la fin des écritures en attente avant de clôturer */
-  flush: () => Promise<void>;
-}) {
-  const template = useLiveQuery(async () => (workout.templateId ? (await db.templates.get(workout.templateId)) ?? null : null), [workout.templateId, open]);
-  const programs = useLiveQuery(async () => (await db.programs.toArray()).filter((p) => !p.archived).sort((a, b) => a.order - b.order), [open]);
 
-  const [applyChanges, setApplyChanges] = useState(false);
-  const [saveTemplate, setSaveTemplate] = useState(false);
-  const [programId, setProgramId] = useState<string>('__new');
-  const [newProgramName, setNewProgramName] = useState('Mes séances');
-  const [templateName, setTemplateName] = useState(workout.name);
-  const [busy, setBusy] = useState(false);
+const MESSAGES = [
+  'Bravo ! Tu as pris du temps pour toi aujourd’hui. Chaque séance compte.',
+  'Bien joué ! Tu as bougé aujourd’hui, et c’est ça qui compte.',
+  'Bravo ! Une séance de plus pour ta régularité. Chaque séance compte.',
+];
 
-  useEffect(() => {
-    if (programs?.length && programId === '__new') setProgramId(programs[0].id);
-  }, [programs, programId]);
+export function formatDuration(ms: number): string {
+  const min = Math.max(0, Math.round(ms / 60_000));
+  if (min < 1) return '< 1 min';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+}
 
-  const done = workout.exercises.reduce((a, e) => a + (e.skipped ? 0 : e.sets.filter((s) => s.done).length), 0);
-  const notDone = workout.exercises.reduce((a, e) => a + (e.skipped ? 0 : e.sets.filter((s) => !s.done).length), 0);
-  const exDone = workout.exercises.filter((e) => !e.skipped && e.sets.some((s) => s.done)).length;
-  const volume = workoutVolume(workout, unit);
+export function finishSummary(w: Workout) {
+  const exercises = w.exercises.filter((e) => e.sets.some((s) => s.done)).length;
+  const sets = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
+  const duration = w.finishedAt ? w.finishedAt - w.date : null;
+  return { exercises, sets, duration };
+}
 
-  const changes = useMemo(() => {
-    if (!template) return [];
-    const names = new Map(workout.exercises.map((e) => [e.exerciseId, e.name]));
-    return describeTemplateChanges(template.exercises, templateExercisesFromWorkout(workout, template.exercises), names);
-  }, [template, workout]);
+export function FinishScreen() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const w = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id]);
 
-  const finish = async () => {
-    setBusy(true);
-    try {
-      await flush();
-      if (template && applyChanges && changes.length) await applyWorkoutToTemplate(workout, template.id);
-      if (!workout.templateId && saveTemplate) {
-        const pid = programId === '__new' ? await createProgram(newProgramName) : programId;
-        await saveWorkoutAsTemplate(workout, pid, templateName);
-      }
-      const saved = await finishWorkout(workout);
-      onFinished(saved.id);
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (w === undefined) return <div className="min-h-dvh" />;
+  const summary = w ? finishSummary(w) : null;
+  const message = MESSAGES[(w?.date ?? 0) % MESSAGES.length];
 
   return (
-    <Sheet open={open} onClose={onClose} title="Terminer la séance">
-      <div className="space-y-3 px-4 pb-6">
-        <div className="grid grid-cols-3 gap-2">
-          <Mini label="Exercices" value={exDone} />
-          <Mini label="Séries" value={done} />
-          <Mini label={`Volume (${unit})`} value={fmtNum(volume, 0)} />
+    <div className="pt-safe scroll-area flex min-h-dvh flex-col items-center px-6 text-center">
+      <div className="anim-fade flex w-full max-w-sm flex-1 flex-col items-center justify-center py-10">
+        <div className="text-[64px] leading-none" aria-hidden="true">
+          🎉
         </div>
+        <h1 className="mt-5 text-[28px] leading-tight font-bold tracking-tight">Entraînement terminé !</h1>
+        <p className="mt-3 text-[17px] leading-snug text-muted">{message}</p>
 
-        {done === 0 ? (
-          <div className="rounded-2xl bg-card p-4 text-[15px] text-muted">Aucune série validée : il n’y a rien à enregistrer.</div>
-        ) : (
-          notDone > 0 && (
-            <div className="rounded-2xl bg-card p-4 text-[15px] text-muted">
-              {notDone} série{notDone > 1 ? 's' : ''} non validée{notDone > 1 ? 's' : ''} ne {notDone > 1 ? 'seront' : 'sera'} pas enregistrée{notDone > 1 ? 's' : ''}.
-            </div>
-          )
-        )}
-
-        {done > 0 && template && changes.length > 0 && (
-          <div className="rounded-2xl bg-card p-4">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-[16px] font-medium">Mettre à jour le programme</div>
-                <div className="text-[13px] text-muted">Reporter ces changements dans « {template.name} »</div>
-              </div>
-              <Toggle checked={applyChanges} onChange={setApplyChanges} label="Mettre à jour le programme" />
-            </div>
-            <ul className="mt-2 space-y-0.5 text-[14px] text-muted">
-              {changes.slice(0, 8).map((c) => (
-                <li key={c}>• {c}</li>
-              ))}
-            </ul>
+        {summary && (
+          <div className="mt-8 flex w-full gap-2">
+            {summary.duration !== null && <Tile label="Durée" value={formatDuration(summary.duration)} />}
+            {summary.exercises > 0 && <Tile label={summary.exercises > 1 ? 'Exercices' : 'Exercice'} value={summary.exercises} />}
+            {summary.sets > 0 && <Tile label={summary.sets > 1 ? 'Séries' : 'Série'} value={summary.sets} />}
           </div>
         )}
 
-        {done > 0 && !workout.templateId && (
-          <div className="rounded-2xl bg-card p-4">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-[16px] font-medium">Enregistrer comme modèle</div>
-                <div className="text-[13px] text-muted">Pour refaire cette séance plus tard</div>
-              </div>
-              <Toggle checked={saveTemplate} onChange={setSaveTemplate} label="Enregistrer comme modèle" />
-            </div>
-            {saveTemplate && (
-              <div className="mt-3 space-y-2">
-                <TextInput label="Nom de la séance" value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
-                <label className="block">
-                  <span className="mb-1 block px-1 text-[13px] font-medium text-muted">Programme</span>
-                  <select className="h-12 w-full rounded-xl bg-fill px-3.5 text-[17px] outline-none" value={programId} onChange={(e) => setProgramId(e.target.value)}>
-                    {(programs ?? []).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                    <option value="__new">Nouveau programme…</option>
-                  </select>
-                </label>
-                {programId === '__new' && <TextInput label="Nom du nouveau programme" value={newProgramName} onChange={(e) => setNewProgramName(e.target.value)} />}
-              </div>
-            )}
-          </div>
-        )}
-
-        {done > 0 ? (
-          <Button block size="lg" variant="success" icon="check" disabled={busy || template === undefined} onClick={finish}>
-            Enregistrer la séance
-          </Button>
-        ) : (
-          <Button block size="lg" variant="danger" onClick={onDiscard}>
-            Abandonner la séance
-          </Button>
-        )}
-        <Button block variant="secondary" onClick={onClose}>
-          Continuer la séance
+        <Button block size="lg" className="mt-10" icon="home" onClick={() => nav('/', { replace: true })}>
+          Retour à l’accueil
         </Button>
+        {w && w.exercises.length > 0 && (
+          <button className="mt-3 py-2 text-[15px] text-accent" onClick={() => nav(`/historique/${w.id}`, { replace: true })}>
+            Voir le détail de la séance
+          </button>
+        )}
       </div>
-    </Sheet>
+    </div>
   );
 }
 
-function Mini({ label, value }: { label: string; value: ReactNode }) {
+function Tile({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className={cx('rounded-2xl bg-card px-3 py-2.5')}>
-      <div className="text-[12px] text-muted">{label}</div>
+    <div className="flex-1 rounded-2xl bg-card px-2 py-3">
       <div className="text-[20px] font-semibold tnum">{value}</div>
+      <div className="text-[13px] text-muted">{label}</div>
     </div>
   );
 }

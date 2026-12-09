@@ -6,6 +6,7 @@ import { db, DATA_SCHEMA_VERSION } from '../data/db';
 import type { Exercise, KeyValue, Program, Workout, WorkoutTemplate } from '../models/types';
 import { MUSCLES, EQUIPMENTS, TYPES } from '../models/labels';
 import { setSetting } from '../data/repo';
+import { englishNameFor } from '../data/seed';
 
 export const BACKUP_FORMAT = 'muscu-backup';
 
@@ -100,7 +101,23 @@ function validateWorkout(w: unknown, i: number): void {
 /** Mise à niveau des sauvegardes produites par d'anciennes versions. */
 export function migrateBackup(file: BackupFile): BackupFile {
   let f = file;
-  // if (f.schemaVersion === 1) { f = { ...f, schemaVersion: 2, data: { ... } }; }
+  if (f.schemaVersion < 2) {
+    // v1 → v2 : noms des exercices de base en anglais (voir data/db.ts)
+    const parentOf = new Map(f.data.exercises.map((e) => [e.id, e.variantOf]));
+    f = {
+      ...f,
+      schemaVersion: 2,
+      data: {
+        ...f.data,
+        exercises: f.data.exercises.map((e) => ({ ...e, name: englishNameFor(e.id, e.name, e.variantOf) ?? e.name })),
+        workouts: f.data.workouts.map((w) => ({
+          ...w,
+          exercises: w.exercises.map((x) => ({ ...x, name: englishNameFor(x.exerciseId, x.name, parentOf.get(x.exerciseId)) ?? x.name })),
+        })),
+      },
+    };
+  }
+  // if (f.schemaVersion < 3) { ... }
   return f;
 }
 

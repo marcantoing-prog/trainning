@@ -94,7 +94,7 @@ function FormBody({ exercise, initialName, onClose, onSaved }: { exercise?: Exer
         void save();
       }}
     >
-      <TextInput label="Nom" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Développé couché" autoFocus={!exercise} enterKeyHint="done" />
+      <TextInput label="Nom" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Bench Press" autoFocus={!exercise} enterKeyHint="done" />
 
       <div className="grid grid-cols-2 gap-3">
         <label className="block">

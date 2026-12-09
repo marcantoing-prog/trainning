@@ -24,6 +24,7 @@ interface Props {
   onSetChange: (setId: string, patch: Partial<WorkoutSet>) => void;
   onToggleDone: (setId: string) => void;
   onSetMenu: (setId: string) => void;
+  onDeleteSet: (setId: string) => void;
   onAddSet: () => void;
   onMenu: () => void;
   onVideo?: () => void;
@@ -42,8 +43,6 @@ export function ExerciseCard(p: Props) {
   const { we, ctx } = p;
   const weightRefs = useRef(new Map<string, HTMLInputElement | null>());
   const repsRefs = useRef(new Map<string, HTMLInputElement | null>());
-  const doneCount = we.sets.filter((s) => s.done && !s.warmup).length;
-  const workCount = we.sets.filter((s) => !s.warmup).length;
   const needsWeight = we.type === 'free' || we.type === 'machine' || we.type === 'assisted';
 
   if (we.skipped) {
@@ -88,16 +87,15 @@ export function ExerciseCard(p: Props) {
         </button>
       </div>
 
-      <div className="grid grid-cols-[30px_1fr_74px_58px_46px] items-center gap-1.5 px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
-        <span className="text-center">Série</span>
+      <div className="grid grid-cols-[22px_26px_1fr_72px_56px_46px] items-center gap-1.5 px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+        <span />
+        <span className="text-center">N°</span>
         <span className="pl-1">Précédent</span>
         <span className="text-center">
           {weightFieldLabel(we.type)} {we.unit}
         </span>
         <span className="text-center">Rép.</span>
-        <span className="text-center">
-          {doneCount}/{workCount}
-        </span>
+        <span className="text-center">Fait</span>
       </div>
 
       {we.sets.map((s, i) => {
@@ -107,7 +105,17 @@ export function ExerciseCard(p: Props) {
         const record = s.done && !s.warmup && ctx?.best ? isRecordSet(s.weight, s.reps, we.type, ctx.best) : false;
         return (
           <div key={s.id} className={cx('px-3 transition-colors', selected && 'bg-accent-soft/60')}>
-            <div className="grid grid-cols-[30px_1fr_74px_58px_46px] items-center gap-1.5 py-1" onClick={() => p.onSelect(s.id)}>
+            <div className="grid grid-cols-[22px_26px_1fr_72px_56px_46px] items-center gap-1.5 py-1" onClick={() => p.onSelect(s.id)}>
+              <button
+                className="press -ml-1 flex h-9 w-7 items-center justify-center text-muted/60 active:text-danger"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  p.onDeleteSet(s.id);
+                }}
+                aria-label={`Supprimer la série ${s.warmup ? 'd’échauffement' : workIdx}`}
+              >
+                <Icon name="minusCircle" size={19} />
+              </button>
               <button
                 className={cx('h-9 rounded-lg text-center text-[15px] font-semibold', s.warmup ? 'text-accent' : 'text-ink')}
                 onClick={(e) => {

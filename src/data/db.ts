@@ -1,6 +1,6 @@
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { Exercise, KeyValue, Program, Workout, WorkoutTemplate } from '../models/types';
-import { buildSeedExercises } from './seed';
+import { buildSeedExercises, englishNameFor } from './seed';
 
 /**
  * Base de données locale (IndexedDB via Dexie).
@@ -13,7 +13,7 @@ import { buildSeedExercises } from './seed';
  * - Augmenter aussi `DATA_SCHEMA_VERSION` et, si le format des objets change,
  *   compléter `migrateBackup()` dans services/backup.ts pour les anciennes sauvegardes JSON.
  */
-export const DATA_SCHEMA_VERSION = 1;
+export const DATA_SCHEMA_VERSION = 2;
 
 export class MuscuDB extends Dexie {
   exercises!: EntityTable<Exercise, 'id'>;
@@ -33,8 +33,18 @@ export class MuscuDB extends Dexie {
       settings: 'key',
     });
 
+    // Version 2 (app 1.1) : noms des exercices de la bibliothèque en anglais.
+    // Mêmes identifiants : programmes, historique et progression sont conservés.
+    // Les noms personnalisés ne sont pas touchés ; les variantes voient seulement
+    // leur préfixe traduit (« Développé couché — prise large » → « Bench Press — prise large »).
+    this.version(2)
+      .stores({})
+      .upgrade(async (tx) => {
+        await migrateNamesToEnglish(tx.table('exercises'), tx.table('workouts'));
+      });
+
     // Exemple de future migration :
-    // this.version(2).stores({ ... }).upgrade(async (tx) => {
+    // this.version(3).stores({ ... }).upgrade(async (tx) => {
     //   await tx.table('workouts').toCollection().modify((w) => { w.nouveauChamp = ...; });
     // });
 
@@ -43,6 +53,21 @@ export class MuscuDB extends Dexie {
       await tx.table('exercises').bulkAdd(buildSeedExercises('lb'));
     });
   }
+}
+
+/** Traduit les noms des exercices de base (bibliothèque et copies figées dans l'historique). */
+export async function migrateNamesToEnglish(exercises: Table<Exercise, string>, workouts: Table<Workout, string>): Promise<void> {
+  const parentOf = new Map((await exercises.toArray()).map((e) => [e.id, e.variantOf]));
+  await exercises.toCollection().modify((e) => {
+    const n = englishNameFor(e.id, e.name, e.variantOf);
+    if (n) e.name = n;
+  });
+  await workouts.toCollection().modify((w) => {
+    for (const x of w.exercises) {
+      const n = englishNameFor(x.exerciseId, x.name, parentOf.get(x.exerciseId));
+      if (n) x.name = n;
+    }
+  });
 }
 
 export const db = new MuscuDB();

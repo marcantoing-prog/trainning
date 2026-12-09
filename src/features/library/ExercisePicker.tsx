@@ -7,6 +7,7 @@ import { MUSCLE_LABELS, MUSCLES, EQUIPMENT_LABELS } from '../../models/labels';
 import type { Exercise, MuscleGroup } from '../../models/types';
 import { ExerciseForm } from './ExerciseForm';
 import { db } from '../../data/db';
+import { FRENCH_NAMES } from '../../data/seed';
 
 /** Normalise pour une recherche insensible aux accents et à la casse. */
 export function norm(s: string): string {
@@ -22,7 +23,7 @@ export function filterExercises(list: Exercise[], q: string, muscle: MuscleGroup
     (e) =>
       (!muscle || e.primaryMuscle === muscle || e.secondaryMuscles.includes(muscle)) &&
       (!equipment || e.equipment === equipment) &&
-      words.every((w) => norm(e.name).includes(w)),
+      words.every((w) => norm(e.name).includes(w) || norm(FRENCH_NAMES[e.id] ?? '').includes(w)),
   );
 }
 

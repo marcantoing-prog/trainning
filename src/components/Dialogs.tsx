@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Button, TextInput, cx } from './ui';
 
@@ -22,10 +23,16 @@ interface PromptOpts {
   confirmLabel?: string;
 }
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface Ctx {
   confirm: (o: ConfirmOpts) => Promise<boolean>;
   prompt: (o: PromptOpts) => Promise<string | null>;
-  toast: (msg: string) => void;
+  /** Message bref ; `action` ajoute un bouton (ex. « Annuler ») et prolonge l'affichage. */
+  toast: (msg: string, action?: ToastAction) => void;
 }
 
 const DialogCtx = createContext<Ctx | null>(null);
@@ -37,6 +44,7 @@ type State =
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const confirm = useCallback((opts: ConfirmOpts) => new Promise<boolean>((resolve) => setState({ kind: 'confirm', opts, resolve })), []);
@@ -44,11 +52,27 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     (opts: PromptOpts) => new Promise<string | null>((resolve) => setState({ kind: 'prompt', opts, resolve, value: opts.initial ?? '' })),
     [],
   );
-  const toast = useCallback((msg: string) => {
+  const toast = useCallback((msg: string, action?: ToastAction) => {
     setToastMsg(msg);
+    setToastAction(action ?? null);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToastMsg(null), 2200);
+    timer.current = window.setTimeout(
+      () => {
+        setToastMsg(null);
+        setToastAction(null);
+      },
+      action ? 4500 : 2200,
+    );
   }, []);
+
+  // Un message avec action (« Annuler ») ne concerne que l'écran où il est apparu
+  const { pathname } = useLocation();
+  useEffect(() => {
+    setToastAction((a) => {
+      if (a) setToastMsg(null);
+      return null;
+    });
+  }, [pathname]);
 
   const close = (v: boolean | string | null) => {
     if (!state) return;
@@ -110,7 +134,23 @@ export function DialogProvider({ children }: { children: ReactNode }) {
           )}
           style={{ bottom: 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px)' }}
         >
-          {toastMsg && <div className="rounded-full bg-ink px-4 py-2.5 text-[15px] font-medium text-bg shadow-lg">{toastMsg}</div>}
+          {toastMsg && (
+            <div className="flex items-center gap-3 rounded-full bg-ink py-2.5 pr-2 pl-4 text-[15px] font-medium text-bg shadow-lg">
+              <span className={toastAction ? '' : 'pr-2'}>{toastMsg}</span>
+              {toastAction && (
+                <button
+                  className="pointer-events-auto rounded-full px-3 py-1 font-semibold text-accent"
+                  onClick={() => {
+                    toastAction.onClick();
+                    setToastMsg(null);
+                    setToastAction(null);
+                  }}
+                >
+                  {toastAction.label}
+                </button>
+              )}
+            </div>
+          )}
         </div>,
         document.body,
       )}

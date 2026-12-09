@@ -9,7 +9,6 @@ import { fmtLongDate, fromDateInput, toDateInput } from '../../logic/dates';
 import { ExerciseCard, type ExerciseContext } from './ExerciseCard';
 import { ExercisePicker } from '../library/ExercisePicker';
 import { ExerciseHistorySheet } from './ExerciseHistorySheet';
-import { FinishSheet } from './FinishSheet';
 import { ActionSheet, Sheet } from '../../components/Sheet';
 import { SortableList } from '../../components/SortableList';
 import { useDialogs } from '../../components/Dialogs';
@@ -100,11 +99,50 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
   const [mainMenu, setMainMenu] = useState(false);
   const [finishing, setFinishing] = useState(false);
 
+  /**
+   * Fin de séance immédiate, sans avertissement ni confirmation, quel que soit
+   * l'avancement : seules les séries validées sont enregistrées, et le programme
+   * n'est jamais modifié.
+   */
+  const finish = async () => {
+    if (finishing) return;
+    setFinishing(true);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    try {
+      await queue.current;
+      const saved = await finishWorkout(wRef.current);
+      nav(`/bravo/${saved.id}`, { replace: true });
+    } catch {
+      setFinishing(false);
+      toast('Erreur d’enregistrement — réessayez');
+    }
+  };
+
   const menuEx = w.exercises.find((e) => e.id === exMenu) ?? null;
 
   // ── Actions sur les séries
   const changeSet = (exId: string, setId: string, patch: Partial<WorkoutSet>) =>
     updateEx(exId, (e) => ({ ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) }));
+
+  /** Suppression immédiate (sans confirmation), annulable quelques secondes. */
+  const deleteSet = (exId: string, setId: string) => {
+    const e = wRef.current.exercises.find((x) => x.id === exId);
+    const index = e?.sets.findIndex((s) => s.id === setId) ?? -1;
+    if (!e || index < 0) return;
+    const removed = e.sets[index];
+    updateEx(exId, (x) => ({ ...x, sets: x.sets.filter((s) => s.id !== setId) }));
+    if (selected === setId) setSelected(null);
+    toast('Série supprimée', {
+      label: 'Annuler',
+      onClick: () =>
+        updateEx(exId, (x) => {
+          if (x.sets.some((s) => s.id === removed.id)) return x;
+          const sets = [...x.sets];
+          sets.splice(Math.min(index, sets.length), 0, removed);
+          return { ...x, sets };
+        }),
+    });
+  };
 
   const toggleDone = (exId: string, setId: string) => {
     const e = wRef.current.exercises.find((x) => x.id === exId);
@@ -155,8 +193,7 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
 
   const setMenuData = setMenu ? w.exercises.find((e) => e.id === setMenu.exId) : undefined;
   const setMenuSet = setMenuData?.sets.find((s) => s.id === setMenu?.setId);
-  const totalDone = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done && !s.warmup).length, 0);
-  const totalSets = w.exercises.reduce((a, e) => a + (e.skipped ? 0 : e.sets.filter((s) => !s.warmup).length), 0);
+  const totalDone = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
 
   return (
     <div className="scroll-area min-h-full">
@@ -172,14 +209,14 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
             <div className="truncate text-[18px] leading-tight font-semibold">{w.name}</div>
             <div className="truncate text-[13px] text-muted">
               {fmtLongDate(w.date)}
-              {mode === 'live' && totalSets > 0 ? ` · ${totalDone}/${totalSets} séries` : ''}
+              {mode === 'live' && totalDone > 0 ? ` · ${totalDone} série${totalDone > 1 ? 's' : ''} réalisée${totalDone > 1 ? 's' : ''}` : ''}
             </div>
           </button>
           <button className="press flex h-10 w-10 items-center justify-center rounded-full text-muted" onClick={() => setMainMenu(true)} aria-label="Options de la séance">
             <Icon name="more" size={24} />
           </button>
           {mode === 'live' ? (
-            <Button size="sm" variant="success" onClick={() => setFinishing(true)} className="px-4">
+            <Button size="sm" variant="success" onClick={finish} disabled={finishing} className="px-4">
               Terminer
             </Button>
           ) : (
@@ -188,11 +225,6 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
             </Button>
           )}
         </div>
-        {mode === 'live' && totalSets > 0 && (
-          <div className="h-[2px] bg-line">
-            <div className="h-full bg-success transition-all duration-300" style={{ width: `${(totalDone / totalSets) * 100}%` }} />
-          </div>
-        )}
       </header>
 
       {mode === 'edit' && (
@@ -232,6 +264,7 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
               onSetChange={(setId, patch) => changeSet(e.id, setId, patch)}
               onToggleDone={(setId) => toggleDone(e.id, setId)}
               onSetMenu={(setId) => setSetMenu({ exId: e.id, setId })}
+              onDeleteSet={(setId) => deleteSet(e.id, setId)}
               onAddSet={() =>
                 updateEx(e.id, (x) => {
                   const s = makeExtraSet(x, false);
@@ -252,8 +285,8 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
           Ajouter un exercice
         </Button>
         {mode === 'live' && w.exercises.length > 0 && (
-          <Button variant="success" size="lg" block icon="check" onClick={() => setFinishing(true)}>
-            Terminer la séance
+          <Button variant="success" size="lg" block icon="check" onClick={finish} disabled={finishing}>
+            Terminer l’entraînement
           </Button>
         )}
         {mode === 'edit' && (
@@ -396,24 +429,6 @@ export function WorkoutEditor({ initial, mode }: { initial: Workout; mode: Mode 
         />
       )}
 
-      {mode === 'live' && (
-        <FinishSheet
-          open={finishing}
-          onClose={() => setFinishing(false)}
-          workout={w}
-          unit={settings.defaultUnit}
-          onDiscard={async () => {
-            await queue.current;
-            await deleteWorkout(w.id);
-            nav('/', { replace: true });
-          }}
-          flush={() => queue.current}
-          onFinished={(id) => {
-            toast('Séance enregistrée');
-            nav(`/historique/${id}`, { replace: true });
-          }}
-        />
-      )}
     </div>
   );
 }
